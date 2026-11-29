@@ -604,40 +604,78 @@ function parseCSV(text){
 
 function setSyncStatus(msg){ if(syncStatusEl) syncStatusEl.textContent = msg; }
 
+
 async function syncFromSheet(silent){
   if(!silent) setSyncStatus('Syncing…');
-  try{
-    const res = await fetch(SHEET_CSV_URL, { cache: 'no-store' });
+
+  try {
+    const res = await fetch(SHEET_CSV_URL, {
+      cache: 'no-store'
+    });
+
     if(!res.ok) throw new Error('HTTP ' + res.status);
+
     const text = await res.text();
     const rows = parseCSV(text);
+
     let startIdx = 0;
-    if(rows.length && /test\s*name/i.test(rows[0][1] || '')) startIdx = 1;
-    const newTests = [];
-    for(let i = startIdx; i < rows.length; i++){
-      const r = rows[i];
-      if(!r || r.length < 3) continue;
-      const sl = (r[0] || '').trim();
-      const name = (r[1] || '').trim();
-      const amtRaw = (r[2] || '').trim().replace(/,/g, '');
-      const amount = parseFloat(amtRaw);
-      if(!name || isNaN(amount)) continue;
-      newTests.push({ sl, name: name.toUpperCase(), amount });
+
+    // Column C contains TEST NAME
+    if(rows.length &&
+       /test\s*name/i.test(rows[0][2] || '')) {
+      startIdx = 1;
     }
+
+    const newTests = [];
+
+    for(let i = startIdx; i < rows.length; i++){
+
+      const r = rows[i];
+
+      if(!r || r.length < 4) continue;
+
+      const sl = (r[0] || '').trim();
+      const name = (r[2] || '').trim();
+
+      const amtRaw = (r[3] || '')
+        .trim()
+        .replace(/,/g, '');
+
+      const amount = parseFloat(amtRaw);
+
+      if(!name || isNaN(amount)) continue;
+
+      newTests.push({
+        sl,
+        name: name.toUpperCase(),
+        amount
+      });
+    }
+
     if(newTests.length > 0){
+
       TESTS = newTests;
       renderResults();
+
       const now = new Date();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      setSyncStatus('Synced ✓ ' + TESTS.length + ' tests (' + hh + ':' + mm + ')');
+      const hh = String(now.getHours()).padStart(2,'0');
+      const mm = String(now.getMinutes()).padStart(2,'0');
+
+      setSyncStatus(
+        'Synced ✓ ' + TESTS.length +
+        ' tests (' + hh + ':' + mm + ')'
+      );
+
     } else {
       setSyncStatus('Sync failed — sheet returned no rows');
     }
-  } catch(err){
+
+  } catch(err) {
+    console.error('Sheet Sync Error:', err);
     setSyncStatus('Offline — showing saved data');
   }
 }
+
 
 if(syncBtn) syncBtn.addEventListener('click', () => syncFromSheet(false));
 
