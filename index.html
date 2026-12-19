@@ -46,6 +46,13 @@
   .login-field label{display:block;font-size:12px;color:var(--muted);font-weight:bold;margin-bottom:5px;text-transform:uppercase;letter-spacing:.03em;}
   .login-field input{width:100%;border:2px solid #d3e6de;border-radius:9px;padding:11px 12px;font-size:15px;font-family:Arial,Helvetica,sans-serif;}
   .login-field input:focus{outline:none;border-color:var(--teal);}
+  .pin-wrap{position:relative;}
+  .pin-wrap input{padding-right:58px;}
+  #togglePinBtn{
+    position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    border:none;background:#eef6f2;color:var(--teal-dark);font-weight:bold;font-size:11px;
+    padding:7px 9px;border-radius:7px;cursor:pointer;letter-spacing:.03em;
+  }
   #loginBtn{
     margin-top:16px;width:100%;border:none;background:var(--teal);color:#fff;font-weight:bold;
     font-size:14.5px;padding:12px 10px;border-radius:9px;cursor:pointer;
@@ -173,7 +180,10 @@
     <div class="clinic-contact">CONTAI :: MOB. - 9933335131</div>
     <div class="login-field">
       <label>PIN</label>
-      <input type="password" id="loginPin" placeholder="Enter Admin / Partner PIN" autocomplete="off" />
+      <div class="pin-wrap">
+        <input type="password" id="loginPin" placeholder="Enter Admin / Partner PIN" autocomplete="off" />
+        <button type="button" id="togglePinBtn" aria-label="Show PIN">SHOW</button>
+      </div>
     </div>
     <button id="loginBtn">LOGIN</button>
     <div id="loginMsg"></div>
@@ -314,15 +324,19 @@
    "New deployment" (not just "Manage deployments > new version"), the
    URL changes and you must update it here and re-upload this file.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxtIds0Q8zssRNDFgfVExvt6zI0vYQng-ee3Reo3ETOScuEEL7-dFQfbzQht-BhxS13/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbycq39-WIxNcFXHYvkTXA9TCYS6oSgD6lwIl0VaPb26JAcBnZ31yhccgSUYCkURgUp5/exec';
 
+// GET is used (not POST) because a cross-origin POST to an Apps Script web app
+// can be blocked by the browser's CORS check ("Failed to fetch"); GET requests
+// to /exec reliably include the Access-Control-Allow-Origin header.
 async function apiCall(action, extra){
-  const payload = Object.assign({ action: action }, extra || {});
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
+  const params = new URLSearchParams();
+  params.set('action', action);
+  Object.keys(extra || {}).forEach(function(k){
+    const v = extra[k];
+    params.set(k, (v !== null && typeof v === 'object') ? JSON.stringify(v) : String(v));
   });
+  const res = await fetch(API_URL + '?' + params.toString(), { method: 'GET' });
   if(!res.ok) throw new Error('HTTP ' + res.status);
   const data = await res.json();
   if(!data || data.ok !== true) throw new Error((data && data.error) || 'Server error');
@@ -403,6 +417,13 @@ async function doLogin(){
 }
 loginBtn.addEventListener('click', doLogin);
 loginPin.addEventListener('keydown', function(e){ if(e.key === 'Enter') doLogin(); });
+
+const togglePinBtn = document.getElementById('togglePinBtn');
+togglePinBtn.addEventListener('click', function(){
+  const showing = loginPin.type === 'text';
+  loginPin.type = showing ? 'password' : 'text';
+  togglePinBtn.textContent = showing ? 'SHOW' : 'HIDE';
+});
 
 logoutBtn.addEventListener('click', function(){
   if(bill.length && !confirm('Logout করলে current bill মুছে যাবে। Logout করবেন?')) return;
