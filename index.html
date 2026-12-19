@@ -324,7 +324,7 @@
    "New deployment" (not just "Manage deployments > new version"), the
    URL changes and you must update it here and re-upload this file.
    ===================================================================== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbxtIds0Q8zssRNDFgfVExvt6zI0vYQng-ee3Reo3ETOScuEEL7-dFQfbzQht-BhxS13/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbycq39-WIxNcFXHYvkTXA9TCYS6oSgD6lwIl0VaPb26JAcBnZ31yhccgSUYCkURgUp5/exec';
 
 // GET is used (not POST) because a cross-origin POST to an Apps Script web app
 // can be blocked by the browser's CORS check ("Failed to fetch"); GET requests
@@ -512,6 +512,7 @@ function renderBill(){
     printBtn.disabled = true;
     pdfBtn.disabled = true;
     whatsappBtn.disabled = true;
+    invoiceNoEl.value = '';
     return;
   }
 
@@ -556,9 +557,21 @@ function renderBill(){
   totalAmtEl.textContent = formatRs(total);
   updateNetAmount();
   createBillBtn.disabled = billLocked;
-  printBtn.disabled = !billLocked;
-  pdfBtn.disabled = !billLocked;
-  whatsappBtn.disabled = !billLocked;
+  // Print/PDF/WhatsApp work as soon as there's at least one item — they don't
+  // require "Create & Save Bill" first. Saving is only needed to record the
+  // bill into the B2B ledger (Bills & Due / lab payables).
+  printBtn.disabled = false;
+  pdfBtn.disabled = false;
+  whatsappBtn.disabled = false;
+}
+
+// If the bill hasn't been saved yet (no server-assigned Bill ID), give it a
+// temporary draft number so the receipt still has something to print/show.
+function ensureInvoiceNumber(){
+  if(invoiceNoEl.value) return;
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  invoiceNoEl.value = 'DRAFT-' + pad(d.getDate()) + pad(d.getMonth()+1) + String(d.getFullYear()).slice(-2) + '-' + pad(d.getHours()) + pad(d.getMinutes());
 }
 
 function computeDiscountAmount(){
@@ -670,6 +683,7 @@ function buildFileName(){
 }
 
 function preparePrintArea(){
+  ensureInvoiceNumber();
   document.getElementById('pInvoiceNo').textContent = invoiceNoEl.value;
   document.getElementById('pDate').textContent = invoiceDateEl.value;
   document.getElementById('pCustomerName').textContent = customerNameEl.value || '—';
@@ -701,7 +715,7 @@ function preparePrintArea(){
 }
 
 printBtn.addEventListener('click', () => {
-  if(bill.length === 0 || !billLocked) return;
+  if(bill.length === 0) return;
   preparePrintArea();
   window.print();
 });
@@ -728,7 +742,7 @@ async function generatePdfBlob(){
 }
 
 pdfBtn.addEventListener('click', async () => {
-  if(bill.length === 0 || !billLocked) return;
+  if(bill.length === 0) return;
   const oldLabel = pdfBtn.textContent;
   pdfBtn.textContent = 'তৈরি হচ্ছে…';
   pdfBtn.disabled = true;
@@ -739,12 +753,12 @@ pdfBtn.addEventListener('click', async () => {
     alert('PDF তৈরি করতে সমস্যা হয়েছে। আবার চেষ্টা করো।');
   } finally {
     pdfBtn.textContent = oldLabel;
-    pdfBtn.disabled = !billLocked;
+    pdfBtn.disabled = false;
   }
 });
 
 whatsappBtn.addEventListener('click', async () => {
-  if(bill.length === 0 || !billLocked) return;
+  if(bill.length === 0) return;
   const oldLabel = whatsappBtn.textContent;
   whatsappBtn.textContent = 'তৈরি হচ্ছে…';
   whatsappBtn.disabled = true;
@@ -771,7 +785,7 @@ whatsappBtn.addEventListener('click', async () => {
     }
   } finally {
     whatsappBtn.textContent = oldLabel;
-    whatsappBtn.disabled = !billLocked;
+    whatsappBtn.disabled = false;
   }
 });
 
