@@ -72,6 +72,8 @@
   .invoice-field input{width:100%;border:2px solid #d3e6de;border-radius:8px;padding:8px 9px;font-size:13.5px;font-family:Arial,Helvetica,sans-serif;color:#173229;}
   .invoice-field input:focus{outline:none;border-color:var(--teal);}
   .invoice-field .readonly{background:#f4f9f7;color:var(--muted);}
+  .invoice-field select{width:100%;border:2px solid #d3e6de;border-radius:8px;padding:8px 9px;font-size:13.5px;font-family:Arial,Helvetica,sans-serif;color:#173229;background:#fff;}
+  .invoice-field select:focus{outline:none;border-color:var(--teal);}
 
   /* Search */
   .search-wrap{padding:14px 20px 0;}
@@ -105,7 +107,7 @@
   .b-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;}
   .b-dept{background:#eef6f2;color:var(--teal-dark);font-size:10px;font-weight:bold;padding:2px 7px;border-radius:9px;text-transform:uppercase;white-space:nowrap;}
   .b-lab{font-size:11.5px;border:1.5px solid var(--line);border-radius:7px;padding:4px 6px;max-width:160px;color:#173229;font-family:Arial,Helvetica,sans-serif;}
-  .b-lab.lab-missing{border-color:var(--stamp);}
+  .b-lab.lab-missing, #billLab.lab-missing{border-color:var(--stamp);}
   .b-linetotal{width:62px;text-align:right;font-size:13.5px;font-weight:bold;flex-shrink:0;padding-top:2px;}
   .b-remove{border:none;background:none;color:var(--stamp);font-size:16px;cursor:pointer;padding:0 2px;width:20px;flex-shrink:0;}
 
@@ -227,6 +229,12 @@
         <input type="text" id="referDoctor" placeholder="(optional)" />
       </div>
     </div>
+    <div class="invoice-row">
+      <div class="invoice-field">
+        <label>Lab (one sample → one lab → one bill)</label>
+        <select id="billLab"><option value="">Select Lab…</option></select>
+      </div>
+    </div>
   </div>
 
   <div class="search-wrap">
@@ -305,8 +313,11 @@
     <div><b>Address:</b> <span id="pCustomerAddress"></span></div>
     <div><b>Reffer Doctor:</b> <span id="pReferDoctor"></span></div>
   </div>
+  <div class="p-meta">
+    <div><b>Lab:</b> <span id="pLabName"></span></div>
+  </div>
   <table class="p-table">
-    <thead><tr><th>SL</th><th>Test Name</th><th>Department</th><th>Lab</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
+    <thead><tr><th>SL</th><th>Test Name</th><th>Department</th><th class="num">Rate</th><th class="num">Amount</th></tr></thead>
     <tbody id="pTableBody"></tbody>
   </table>
   <div class="p-totals">
@@ -384,6 +395,7 @@ const customerNameEl = document.getElementById('customerName');
 const customerMobileEl = document.getElementById('customerMobile');
 const customerAddressEl = document.getElementById('customerAddress');
 const referDoctorEl = document.getElementById('referDoctor');
+const billLabEl = document.getElementById('billLab');
 
 function formatRs(n){ return 'Rs. ' + Number(n).toLocaleString('en-IN'); }
 
@@ -406,6 +418,7 @@ async function doLogin(){
     totalBar.style.display = 'block';
     syncStatusEl.textContent = 'Loaded ✓ ' + TESTS.length + ' tests · ' + LABS.length + ' labs';
     initInvoice();
+    fillBillLabSelect();
     renderResults();
     renderBill();
   } catch(err){
@@ -482,22 +495,30 @@ function addToBill(t){
     alert('এই বিল already Create & Save করা হয়েছে। নতুন বিলের জন্য "Clear All" চাপুন।');
     return;
   }
-  bill.push({ name: t.name, price: t.amount, department: t.department || '', labId: '', labName: '' });
+  bill.push({ name: t.name, price: t.amount, department: t.department || '' });
   renderBill();
   searchInput.value = '';
   renderResults();
   searchInput.focus();
 }
 
-/* ---------- Bill rendering ---------- */
-function fillLabOptions(selectEl, selectedLabId){
+/* ---------- Lab (one sample → one lab → one bill): a single lab applies to the whole bill ---------- */
+function fillBillLabSelect(){
   let html = '<option value="">Select Lab…</option>';
   LABS.forEach(function(l){
-    html += `<option value="${l.Lab_ID}"${l.Lab_ID === selectedLabId ? ' selected' : ''}>${l.Lab_Name}</option>`;
+    html += `<option value="${l.Lab_ID}">${l.Lab_Name}</option>`;
   });
-  selectEl.innerHTML = html;
+  billLabEl.innerHTML = html;
+}
+billLabEl.addEventListener('change', function(){
+  billLabEl.classList.toggle('lab-missing', !billLabEl.value);
+});
+function getBillLabName(){
+  const opt = LABS.find(function(l){ return l.Lab_ID === billLabEl.value; });
+  return opt ? opt.Lab_Name : '';
 }
 
+/* ---------- Bill rendering ---------- */
 function renderBill(){
   billCard.innerHTML = '';
   itemCountEl.textContent = bill.length + (bill.length === 1 ? ' item' : ' items');
@@ -527,22 +548,11 @@ function renderBill(){
         <div class="b-name">${b.name}</div>
         <div class="b-meta">
           ${b.department ? `<span class="b-dept">${b.department}</span>` : ''}
-          <select class="b-lab"></select>
         </div>
       </div>
       <div class="b-linetotal">Rs. ${b.price}</div>
       <button class="b-remove" data-idx="${idx}">✕</button>
     `;
-    const labSel = row.querySelector('.b-lab');
-    fillLabOptions(labSel, b.labId);
-    labSel.disabled = billLocked;
-    if(!b.labId) labSel.classList.add('lab-missing');
-    labSel.addEventListener('change', function(){
-      bill[idx].labId = labSel.value;
-      const opt = LABS.find(function(l){ return l.Lab_ID === labSel.value; });
-      bill[idx].labName = opt ? opt.Lab_Name : '';
-      labSel.classList.toggle('lab-missing', !labSel.value);
-    });
     const removeBtn = row.querySelector('.b-remove');
     removeBtn.disabled = billLocked;
     removeBtn.addEventListener('click', () => {
@@ -557,6 +567,7 @@ function renderBill(){
   totalAmtEl.textContent = formatRs(total);
   updateNetAmount();
   createBillBtn.disabled = billLocked;
+  billLabEl.disabled = billLocked;
   // Print/PDF/WhatsApp work as soon as there's at least one item — they don't
   // require "Create & Save Bill" first. Saving is only needed to record the
   // bill into the B2B ledger (Bills & Due / lab payables).
@@ -619,18 +630,21 @@ clearAllBtn.addEventListener('click', () => {
     discountTypeEl.value = 'flat';
     discountTypeEl.disabled = false;
     invoiceNoEl.value = '';
+    billLabEl.value = '';
+    billLabEl.disabled = false;
     initInvoice();
     renderBill();
   }
 });
 
-/* ---------- Create & Save Bill (writes the multi-lab B2B ledger entries) ---------- */
+/* ---------- Create & Save Bill (one sample → one lab → one bill) ---------- */
 createBillBtn.addEventListener('click', async () => {
   if(bill.length === 0 || billLocked) return;
-  const missingLab = bill.some(function(b){ return !b.labId; });
-  if(missingLab){
-    checkoutMsg.textContent = 'প্রতিটা test-এর জন্য একটা Lab বেছে দিন।';
+  const labId = billLabEl.value;
+  if(!labId){
+    checkoutMsg.textContent = 'এই বিলের জন্য একটা Lab বেছে দিন।';
     checkoutMsg.style.color = 'var(--stamp)';
+    billLabEl.classList.add('lab-missing');
     return;
   }
   createBillBtn.disabled = true;
@@ -639,7 +653,7 @@ createBillBtn.addEventListener('click', async () => {
   try{
     const discAmt = computeDiscountAmount();
     const items = bill.map(function(b){
-      return { testName: b.name, patientRate: b.price, department: b.department, labId: b.labId, qty: 1 };
+      return { testName: b.name, patientRate: b.price, department: b.department, labId: labId, qty: 1 };
     });
     const result = await apiCall('createBill', {
       pin: SESSION_PIN,
@@ -648,6 +662,7 @@ createBillBtn.addEventListener('click', async () => {
         patientMobile: customerMobileEl.value,
         patientAddress: customerAddressEl.value,
         referredDoctor: referDoctorEl.value,
+        labId: labId,
         billDate: '',
         discount: discAmt,
         paidAmount: 0,
@@ -659,11 +674,8 @@ createBillBtn.addEventListener('click', async () => {
     discountInput.disabled = true;
     discountTypeEl.disabled = true;
     renderBill();
-    const labSummary = (result.labBills || []).map(function(lb){
-      return lb.labName + ': ' + formatRs(lb.labTotal);
-    }).join(' · ');
     checkoutMsg.style.color = 'var(--teal-dark)';
-    checkoutMsg.textContent = 'বিল সেভ হয়েছে (' + result.billId + ')। ' + (labSummary ? 'Lab-wise: ' + labSummary : '');
+    checkoutMsg.textContent = 'বিল সেভ হয়েছে (' + result.billId + ')। Lab: ' + getBillLabName() + ' — মোট: ' + formatRs(result.labTotal);
   } catch(err){
     checkoutMsg.style.color = 'var(--stamp)';
     checkoutMsg.textContent = err.message || 'বিল সেভ করতে সমস্যা হয়েছে।';
@@ -690,12 +702,13 @@ function preparePrintArea(){
   document.getElementById('pCustomerMobile').textContent = customerMobileEl.value || '—';
   document.getElementById('pCustomerAddress').textContent = customerAddressEl.value || '—';
   document.getElementById('pReferDoctor').textContent = referDoctorEl.value || '—';
+  document.getElementById('pLabName').textContent = getBillLabName() || '—';
 
   const tbody = document.getElementById('pTableBody');
   tbody.innerHTML = '';
   bill.forEach((b, idx) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${idx + 1}</td><td>${b.name}</td><td>${b.department || '—'}</td><td>${b.labName || '—'}</td><td class="num">${b.price}</td><td class="num">${b.price}</td>`;
+    tr.innerHTML = `<td>${idx + 1}</td><td>${b.name}</td><td>${b.department || '—'}</td><td class="num">${b.price}</td><td class="num">${b.price}</td>`;
     tbody.appendChild(tr);
   });
 
